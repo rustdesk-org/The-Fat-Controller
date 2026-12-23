@@ -318,8 +318,11 @@ impl Context {
 
 #[inline]
 fn change_keyboard_mapping(display: *mut Display, keycode: u8, keysym: ffi::KeySym) {
+    // X11 expands a lone cased keysym to a (lowercase, uppercase) pair, so an uppercase
+    // letter would end up on the Shift level. Set both levels to keep it unshifted.
+    let keysyms = [keysym; 2];
     unsafe {
-        ffi::XChangeKeyboardMapping(display, keycode as c_int, 1, &keysym, 1);
+        ffi::XChangeKeyboardMapping(display, keycode as c_int, 2, keysyms.as_ptr(), 1);
         ffi::XSync(display, ffi::False);
     }
 }
@@ -338,5 +341,15 @@ impl Drop for Context {
 fn test_unused_keycode() -> Result<(), Error> {
     let context = Context::new()?;
     dbg!(&context.unused_keycodes);
+    Ok(())
+}
+
+#[test]
+fn test_remap_uppercase_keysym() -> Result<(), Error> {
+    let mut context = Context::new()?;
+    let a_diaeresis = 'Ä' as ffi::KeySym;
+    let keycode = context.remapping(a_diaeresis)?;
+    let keysym = unsafe { ffi::XkbKeycodeToKeysym(context.display, keycode, 0, 0) };
+    assert_eq!(keysym, a_diaeresis);
     Ok(())
 }
